@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OCS CODE RED — Corporate Crisis Simulator</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+:root{
+  --bg:#0a0804;--bg2:#120f08;--bg3:#1a1510;--card:#1f1a12;
+  --border:rgba(255,200,80,0.08);--border2:rgba(255,200,80,0.15);
+  --red:#dc2626;--red-light:#ef4444;--red-dim:rgba(220,38,38,0.15);--red-bright:#fca5a5;
+  --amber:#d97706;--amber-light:#f59e0b;--amber-dim:rgba(217,119,6,0.15);--amber-glow:rgba(245,158,11,0.08);
+  --gold:#eab308;--gold-dim:rgba(234,179,8,0.12);
+  --green:#16a34a;--green-light:#22c55e;--green-dim:rgba(22,163,74,0.12);
+  --text:#f5f0e8;--text2:#a89880;--text3:#5a4e3a;
+  --font-display:'Bebas Neue',sans-serif;--font-mono:'DM Mono',monospace;--font-body:'DM Sans',sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font-body);min-height:100vh;line-height:1.6}
+
+/* SCANLINE EFFECT */
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.03) 2px,rgba(0,0,0,0.03) 4px);pointer-events:none;z-index:0}
+.page{position:relative;z-index:1}
+
+/* HEADER */
+.crisis-header{background:var(--red);padding:0 2rem;height:52px;display:flex;align-items:center;justify-content:space-between;position:relative;overflow:hidden}
+.crisis-header::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent,transparent 40px,rgba(255,255,255,0.03) 40px,rgba(255,255,255,0.03) 41px)}
+.header-alert{display:flex;align-items:center;gap:10px}
+.alert-dot{width:10px;height:10px;border-radius:50%;background:#fff;animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+.alert-text{font-family:var(--font-display);font-size:22px;letter-spacing:.08em;color:#fff}
+.alert-sub{font-family:var(--font-mono);font-size:9px;color:rgba(255,255,255,0.7);letter-spacing:.12em;text-transform:uppercase}
+.header-time{font-family:var(--font-mono);font-size:11px;color:rgba(255,255,255,0.6);letter-spacing:.08em;text-transform:uppercase}
+
+/* TICKER */
+.ticker-wrap{background:var(--bg2);border-bottom:1px solid var(--border2);padding:.4rem 2rem;overflow:hidden;white-space:nowrap}
+.ticker-inner{display:inline-block;animation:ticker 30s linear infinite}
+@keyframes ticker{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.ticker-item{font-family:var(--font-mono);font-size:10px;color:var(--text3);margin-right:3rem;display:inline-block}
+.ticker-item.up{color:var(--green-light)}
+.ticker-item.down{color:var(--red-light)}
+
+/* GAUGES */
+.gauges-bar{background:var(--bg2);border-bottom:1px solid var(--border2);padding:.5rem 2rem;display:none}
+.gauges-bar.visible{display:block}
+.gauges-inner{max-width:900px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.gauge{display:flex;flex-direction:column;gap:4px}
+.gauge-label{font-family:var(--font-mono);font-size:9px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center}
+.gauge-label span{font-weight:500;transition:color .4s}
+.gauge-track{height:5px;background:rgba(255,255,255,0.07);border-radius:2px;overflow:hidden}
+.gauge-fill{height:100%;border-radius:2px;transition:width .6s ease,background .6s ease}
+
+/* STEP NAV */
+.round-nav{background:var(--bg2);border-bottom:1px solid var(--border);padding:.65rem 2rem;display:flex;align-items:center;justify-content:center;gap:6px}
+.round-pip{width:10px;height:10px;border-radius:50%;background:var(--bg3);border:1px solid var(--border2);transition:all .4s;flex-shrink:0}
+.round-pip.done{background:var(--green-light);border-color:var(--green-light)}
+.round-pip.current{background:var(--red);border-color:var(--red);box-shadow:0 0 8px var(--red)}
+.round-line{width:32px;height:1px;background:var(--border);flex-shrink:0}
+.round-label{font-family:var(--font-mono);font-size:10px;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;margin-left:10px}
+
+/* CONTAINER */
+.container{max-width:900px;margin:0 auto;padding:2rem 2rem 7rem}
+.screen{display:none;animation:slideIn .3s ease both}
+.screen.active{display:block}
+@keyframes slideIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* TYPE */
+.briefing-tag{font-family:var(--font-mono);font-size:10px;color:var(--red-light);letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px}
+h1{font-family:var(--font-display);font-size:44px;letter-spacing:.04em;color:var(--text);line-height:1.1;margin-bottom:.5rem}
+h2{font-family:var(--font-display);font-size:30px;letter-spacing:.04em;color:var(--text);margin-bottom:.5rem}
+.lead{font-size:14px;color:var(--text2);line-height:1.75;max-width:640px}
+
+/* INCIDENT TICKER */
+.incident-flash{background:var(--red-dim);border:1px solid rgba(220,38,38,0.4);border-left:4px solid var(--red);border-radius:5px;padding:.75rem 1.1rem;margin-bottom:1.25rem}
+.incident-flash.amber{background:var(--amber-dim);border-color:rgba(217,119,6,0.4);border-left-color:var(--amber)}
+.incident-flash.green{background:var(--green-dim);border-color:rgba(22,163,74,0.3);border-left-color:var(--green-light)}
+.incident-label{font-family:var(--font-mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;margin-bottom:4px;color:var(--red-light)}
+.incident-flash.amber .incident-label{color:var(--amber-light)}
+.incident-flash.green .incident-label{color:var(--green-light)}
+.incident-title{font-size:15px;font-weight:600;color:var(--text);margin-bottom:5px}
+.incident-body{font-size:13px;color:var(--text2);line-height:1.65}
+
+/* FRAMEWORK CALLOUT */
+.framework-card{background:var(--gold-dim);border:1px solid rgba(234,179,8,0.2);border-radius:5px;padding:.75rem 1rem;margin-bottom:1.25rem}
+.framework-label{font-family:var(--font-mono);font-size:9px;color:var(--gold);letter-spacing:.12em;text-transform:uppercase;margin-bottom:5px}
+.framework-body{font-size:12px;color:var(--text2);line-height:1.7}
+.framework-body strong{color:var(--text);font-weight:500}
+
+/* DECISION CARDS */
+.decision-grid{display:flex;flex-direction:column;gap:8px;margin-bottom:1rem}
+.decision-card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:.875rem 1.1rem;cursor:pointer;display:flex;gap:14px;align-items:flex-start;transition:all .2s;position:relative;overflow:hidden}
+.decision-card::before{content:'';position:absolute;inset:0;background:transparent;transition:background .2s}
+.decision-card:hover{border-color:var(--border2)}
+.decision-card:hover::before{background:rgba(255,255,255,0.02)}
+.decision-card.chosen-good{border-color:var(--green-light);background:var(--green-dim)}
+.decision-card.chosen-warn{border-color:var(--amber-light);background:var(--amber-dim)}
+.decision-card.chosen-bad{border-color:var(--red-light);background:var(--red-dim)}
+.decision-card.chosen-chaos{border-color:var(--gold);background:var(--gold-dim)}
+.decision-card.locked{cursor:default;pointer-events:none}
+.d-letter{flex-shrink:0;width:28px;height:28px;border-radius:4px;border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:16px;color:var(--text3);letter-spacing:.04em;transition:all .2s;margin-top:1px}
+.decision-card.chosen-good .d-letter{border-color:var(--green-light);background:var(--green-light);color:var(--bg)}
+.decision-card.chosen-warn .d-letter{border-color:var(--amber-light);background:var(--amber-light);color:var(--bg)}
+.decision-card.chosen-bad .d-letter{border-color:var(--red-light);background:var(--red-light);color:var(--bg)}
+.decision-card.chosen-chaos .d-letter{border-color:var(--gold);background:var(--gold);color:var(--bg)}
+.d-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:3px}
+.d-body{font-size:11px;color:var(--text2);line-height:1.55}
+.d-chaos-tag{display:inline-block;font-family:var(--font-mono);font-size:8px;color:var(--gold);background:var(--gold-dim);border:1px solid rgba(234,179,8,0.25);border-radius:2px;padding:1px 5px;margin-left:6px;letter-spacing:.08em;text-transform:uppercase;vertical-align:middle}
+
+/* VERDICT */
+.verdict-box{border-radius:5px;padding:.875rem 1.1rem;margin-top:.75rem;display:none;border-left:4px solid}
+.verdict-box.show{display:block}
+.verdict-box.good{background:var(--green-dim);border-left-color:var(--green-light)}
+.verdict-box.warn{background:var(--amber-dim);border-left-color:var(--amber-light)}
+.verdict-box.bad{background:var(--red-dim);border-left-color:var(--red-light)}
+.verdict-box.chaos{background:var(--gold-dim);border-left-color:var(--gold)}
+.verdict-label{font-family:var(--font-mono);font-size:9px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px}
+.verdict-box.good .verdict-label{color:var(--green-light)}
+.verdict-box.warn .verdict-label{color:var(--amber-light)}
+.verdict-box.bad .verdict-label{color:var(--red-bright)}
+.verdict-box.chaos .verdict-label{color:var(--gold)}
+.verdict-text{font-size:12px;color:var(--text2);line-height:1.65}
+.verdict-framework{font-family:var(--font-mono);font-size:10px;margin-top:6px;padding:4px 8px;display:inline-block;border-radius:3px;background:rgba(255,255,255,0.05);color:var(--text3)}
+
+/* SETUP CARDS */
+.setup-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:1.5rem 0}
+.setup-card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:1rem 1.1rem;cursor:pointer;transition:all .2s;position:relative;overflow:hidden}
+.setup-card::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%;background:var(--card-accent,var(--red))}
+.setup-card:hover{border-color:var(--border2)}
+.setup-card.selected{border-color:var(--card-accent,var(--red))}
+.setup-card.selected .setup-check{opacity:1}
+.setup-check{position:absolute;top:10px;right:10px;width:18px;height:18px;border-radius:50%;background:var(--red);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .2s}
+.setup-code{font-family:var(--font-mono);font-size:9px;color:var(--text3);letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px}
+.setup-name{font-family:var(--font-display);font-size:18px;letter-spacing:.04em;color:var(--text);margin-bottom:2px}
+.setup-tag{font-size:11px;color:var(--text3);font-family:var(--font-mono);margin-bottom:6px}
+.setup-desc{font-size:12px;color:var(--text2);line-height:1.5}
+
+/* TEAM INPUT */
+.team-row{display:flex;gap:12px;align-items:flex-end;margin:1.25rem 0}
+.team-field{flex:1;max-width:280px}
+.team-label{font-family:var(--font-mono);font-size:9px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px;display:block}
+.team-input{width:100%;background:var(--card);border:1px solid var(--border2);border-radius:4px;color:var(--text);font-family:var(--font-body);font-size:14px;padding:.45rem .875rem;outline:none;transition:border-color .15s}
+.team-input:focus{border-color:var(--amber)}
+.team-input::placeholder{color:var(--text3)}
+
+/* INFO BOX */
+.info-box{background:var(--bg3);border:1px solid var(--border);border-left:3px solid var(--amber);border-radius:4px;padding:.75rem 1rem;font-size:12px;color:var(--text2);line-height:1.65;margin-top:.875rem}
+
+/* DAMAGE REPORT */
+.damage-header{background:var(--red-dim);border:1px solid rgba(220,38,38,0.3);border-radius:6px;padding:1.25rem 1.5rem;margin-bottom:1.25rem;display:flex;align-items:flex-start;gap:1.5rem}
+.damage-grade{font-family:var(--font-display);font-size:64px;letter-spacing:.04em;line-height:1}
+.damage-grade.A{color:var(--green-light)}
+.damage-grade.B{color:#84cc16}
+.damage-grade.C{color:var(--amber-light)}
+.damage-grade.D{color:var(--red-light)}
+.damage-grade.F{color:var(--red-bright)}
+.damage-title{font-family:var(--font-display);font-size:24px;letter-spacing:.04em;color:var(--text);margin-bottom:4px}
+.damage-sub{font-size:13px;color:var(--text2);line-height:1.6}
+
+.round-review{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:.875rem 1.1rem;margin-bottom:10px}
+.round-review-header{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.round-num{font-family:var(--font-display);font-size:15px;letter-spacing:.04em;color:var(--text3)}
+.round-title{font-size:13px;font-weight:600;color:var(--text)}
+.round-choice{font-size:12px;color:var(--text2);margin-bottom:5px}
+.round-verdict{font-size:11px;color:var(--text2);line-height:1.55;padding:.5rem .75rem;border-radius:4px;background:rgba(255,255,255,0.03)}
+.score-badge{font-family:var(--font-mono);font-size:10px;padding:2px 8px;border-radius:3px;flex-shrink:0}
+.score-badge.good{background:var(--green-dim);color:var(--green-light);border:1px solid rgba(22,163,74,0.3)}
+.score-badge.warn{background:var(--amber-dim);color:var(--amber-light);border:1px solid rgba(217,119,6,0.3)}
+.score-badge.bad{background:var(--red-dim);color:var(--red-bright);border:1px solid rgba(220,38,38,0.3)}
+.score-badge.chaos{background:var(--gold-dim);color:var(--gold);border:1px solid rgba(234,179,8,0.3)}
+
+.debrief-card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:1rem 1.25rem;margin-bottom:10px}
+.debrief-card h3{font-family:var(--font-mono);font-size:11px;color:var(--amber-light);letter-spacing:.1em;text-transform:uppercase;margin-bottom:10px}
+.debrief-row{font-size:13px;color:var(--text2);padding:6px 0;border-bottom:1px solid var(--border);line-height:1.55;display:flex;gap:8px}
+.debrief-row:last-child{border-bottom:none}
+.debrief-icon{font-family:var(--font-mono);font-size:11px;flex-shrink:0;margin-top:1px}
+.framework-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px}
+.fw-card{background:var(--bg3);border:1px solid var(--border);border-radius:5px;padding:.65rem .875rem}
+.fw-name{font-family:var(--font-mono);font-size:9px;color:var(--amber-light);margin-bottom:3px;letter-spacing:.08em;text-transform:uppercase}
+.fw-def{font-size:11px;color:var(--text2);line-height:1.4}
+
+.closing-box{background:linear-gradient(135deg,var(--bg3),var(--card));border:1px solid rgba(217,119,6,0.2);border-radius:6px;padding:1.25rem 1.5rem;margin-top:1.5rem;text-align:center}
+.closing-box p{font-size:13px;color:var(--text2);line-height:1.8;max-width:560px;margin:0 auto}
+
+.download-btn{display:inline-flex;align-items:center;gap:10px;background:var(--red);color:#fff;border:none;border-radius:5px;padding:.75rem 1.5rem;font-family:var(--font-mono);font-size:12px;font-weight:500;cursor:pointer;letter-spacing:.06em;text-transform:uppercase;transition:background .2s;margin-top:1.5rem}
+.download-btn:hover{background:var(--red-light)}
+
+/* FOOTER NAV */
+.footer-nav{position:fixed;bottom:0;left:0;right:0;background:var(--bg2);border-top:1px solid var(--border);padding:.875rem 2rem;display:flex;align-items:center;justify-content:space-between;z-index:100}
+.nav-info{font-family:var(--font-mono);font-size:10px;color:var(--text3);letter-spacing:.06em}
+.nav-info span{color:var(--amber-light)}
+.nav-btns{display:flex;gap:8px}
+.btn{font-family:var(--font-mono);font-size:11px;font-weight:500;padding:7px 20px;border-radius:4px;border:1px solid var(--border2);background:transparent;color:var(--text2);cursor:pointer;letter-spacing:.06em;transition:all .15s}
+.btn:hover{border-color:var(--text2);color:var(--text)}
+.btn:disabled{opacity:.3;cursor:not-allowed}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff}
+.btn.primary:hover{background:var(--red-light);border-color:var(--red-light)}
+
+/* TIMER */
+.timer-row{display:flex;align-items:center;gap:12px;margin-bottom:1rem}
+.timer-display{font-family:var(--font-display);font-size:28px;letter-spacing:.04em;color:var(--red-light);min-width:60px}
+.timer-display.ticking{animation:pulse-red 1s infinite}
+@keyframes pulse-red{0%,100%{color:var(--red-light)}50%{color:var(--red-bright)}}
+.timer-label{font-family:var(--font-mono);font-size:9px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase}
+.timer-toggle{font-family:var(--font-mono);font-size:10px;padding:4px 12px;border-radius:3px;border:1px solid var(--border2);background:transparent;color:var(--text3);cursor:pointer;transition:all .15s}
+.timer-toggle:hover{border-color:var(--text2);color:var(--text2)}
+.timer-toggle.running{border-color:var(--red);color:var(--red-light)}
+
+/* PROGRESS BAR */
+.progress-bar{height:2px;background:var(--border)}
+.progress-fill{height:100%;background:var(--red);transition:width .4s ease}
+
+@media(max-width:600px){.setup-grid{grid-template-columns:1fr}.framework-grid{grid-template-columns:1fr}.gauges-inner{grid-template-columns:1fr}}
+</style>
+</head>
+<body class="page">
+
+<header class="crisis-header">
+  <div class="header-alert">
+    <div class="alert-dot"></div>
+    <div>
+      <div class="alert-text">OCS CODE RED</div>
+      <div class="alert-sub">Corporate Crisis Simulator · Live Incident</div>
+    </div>
+  </div>
+  <div class="header-time" id="header-team">Team Assignment Pending</div>
+</header>
+
+<div class="ticker-wrap">
+  <div class="ticker-inner">
+    <span class="ticker-item down">OCS.INC ▼ 4.2%</span>
+    <span class="ticker-item">BREAKING: Financial irregularities reported at OCS Inc.</span>
+    <span class="ticker-item">WSJ: "Sources allege double-billing at regional firm"</span>
+    <span class="ticker-item down">OCS.INC ▼ 6.8%</span>
+    <span class="ticker-item">SEC comment requested from OCS spokespersonn</span>
+    <span class="ticker-item">Glass Door rating drops to 2.1 overnight</span>
+    <span class="ticker-item down">OCS.INC ▼ 9.1%</span>
+    <span class="ticker-item">BREAKING: Financial irregularities reported at OCS Inc.</span>
+    <span class="ticker-item">WSJ: "Sources allege double-billing at regional firm"</span>
+    <span class="ticker-item down">OCS.INC ▼ 12.3%</span>
+    <span class="ticker-item">SEC comment requested from OCS spokesperson</span>
+    <span class="ticker-item">Glass Door rating drops to 2.1 overnight</span>
+  </div>
+</div>
+
+<div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+
+<div class="round-nav">
+  <div class="round-pip current" id="pip-0"></div><div class="round-line"></div>
+  <div class="round-pip" id="pip-1"></div><div class="round-line"></div>
+  <div class="round-pip" id="pip-2"></div><div class="round-line"></div>
+  <div class="round-pip" id="pip-3"></div><div class="round-line"></div>
+  <div class="round-pip" id="pip-4"></div><div class="round-line"></div>
+  <div class="round-pip" id="pip-5"></div><div class="round-line"></div>
+  <div class="round-pip" id="pip-6"></div>
+  <span class="round-label" id="round-label">Briefing</span>
+</div>
+
+<!-- GAUGES -->
+<div class="gauges-bar" id="gauges-bar">
+  <div class="gauges-inner">
+    <div class="gauge">
+      <div class="gauge-label">Reputation <span id="rep-val" style="color:var(--amber-light)">100</span></div>
+      <div class="gauge-track"><div class="gauge-fill" id="rep-fill" style="width:100%;background:var(--green-light)"></div></div>
+    </div>
+    <div class="gauge">
+      <div class="gauge-label">Employee Trust <span id="trust-val" style="color:var(--amber-light)">100</span></div>
+      <div class="gauge-track"><div class="gauge-fill" id="trust-fill" style="width:100%;background:var(--green-light)"></div></div>
+    </div>
+    <div class="gauge">
+      <div class="gauge-label">Regulatory Heat <span id="heat-val" style="color:var(--text3)">0</span></div>
+      <div class="gauge-track"><div class="gauge-fill" id="heat-fill" style="width:0%;background:var(--red)"></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="container">
+
+<!-- ══════ SCREEN 0: SETUP ══════ -->
+<div class="screen active" id="screen-0">
+  <div class="briefing-tag">Incoming — Priority: Critical</div>
+  <h1>OCS CODE RED</h1>
+  <p class="lead" style="margin:.875rem 0 1.25rem">It's 9:14 AM on a Tuesday. You're three sips into your coffee. Your phone rings. It's Linda from PR. Her voice has the particular frequency of someone who has already stress-eaten a granola bar and is considering a second one.<br><br>
+  A whistleblower just handed the Wall Street Journal 18 months of OCS financial records. The VP of Finance — Marcus — has allegedly been double-billing enterprise clients. The story runs in <strong style="color:var(--red-light)">four hours</strong>. The board is in emergency session. Danielle is unreachable. And Linda is asking what the middle management team recommends.</p>
+
+  <p class="lead" style="margin-bottom:1.5rem">You will navigate <strong style="color:var(--amber-light)">five rounds</strong> of escalating decisions as this crisis unfolds. Every choice affects OCS's reputation, employee trust, and regulatory exposure. There are right answers and wrong ones — and a few options that are genuinely unhinged. Choose wisely. Or don't. The debrief will tell you exactly how badly you did.</p>
+
+  <div class="setup-grid">
+    <div class="setup-card" style="--card-accent:#0ea5c8" onclick="selectDiv(0,this)">
+      <div class="setup-check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#0a0804" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="setup-code">Division A · OCS-Tech</div>
+      <div class="setup-name">Enterprise Software</div>
+      <div class="setup-tag">B2B SaaS · Cloud Ops</div>
+      <div class="setup-desc">The clients being double-billed are enterprise software contracts. Some of them are Fortune 500 companies. They have lawyers on retainer who enjoy this kind of thing.</div>
+    </div>
+    <div class="setup-card" style="--card-accent:#f0a030" onclick="selectDiv(1,this)">
+      <div class="setup-check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#0a0804" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="setup-code">Division B · OCS-Mfg</div>
+      <div class="setup-name">Precision Manufacturing</div>
+      <div class="setup-tag">Industrial · Supply Chain</div>
+      <div class="setup-desc">The overbilling hit government defense contracts. Two of the clients are federal agencies. This has moved from a business problem to a potential federal investigation territory.</div>
+    </div>
+    <div class="setup-card" style="--card-accent:#22c55e" onclick="selectDiv(2,this)">
+      <div class="setup-check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#0a0804" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="setup-code">Division C · OCS-Retail</div>
+      <div class="setup-name">Lifestyle Consumer Brand</div>
+      <div class="setup-tag">DTC · E-commerce · Brand</div>
+      <div class="setup-desc">Your customers care deeply about your ethics. They follow you on Instagram. The comments section on your last post about "authentic community" is about to get very interesting.</div>
+    </div>
+    <div class="setup-card" style="--card-accent:#a78bfa" onclick="selectDiv(3,this)">
+      <div class="setup-check"><svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#0a0804" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="setup-code">Division D · OCS-Services</div>
+      <div class="setup-name">Professional Services</div>
+      <div class="setup-tag">Consulting · Managed Services</div>
+      <div class="setup-desc">You literally sell trust and professional judgment to clients. Those clients are reading the WSJ right now. Your entire value proposition walked out the door with Marcus.</div>
+    </div>
+  </div>
+
+  <div class="team-row">
+    <div class="team-field">
+      <label class="team-label" for="team-input">Team Name</label>
+      <input type="text" class="team-input" id="team-input" placeholder="e.g. The Crisis Committee..." oninput="teamName=this.value;document.getElementById('header-team').textContent=teamName||'Team Assignment Pending'">
+    </div>
+    <div class="team-field">
+      <label class="team-label" for="crisis-mgr-input">Designated Crisis Manager (one name)</label>
+      <input type="text" class="team-input" id="crisis-mgr-input" placeholder="Who's making the calls?" oninput="crisisMgr=this.value">
+    </div>
+  </div>
+  <div class="info-box" id="setup-hint">Select your division and enter your team name, then click <strong>Begin Crisis</strong>.</div>
+</div>
+
+<!-- ══════ SCREENS 1-5: ROUNDS ══════ -->
+<div class="screen" id="screen-1"></div>
+<div class="screen" id="screen-2"></div>
+<div class="screen" id="screen-3"></div>
+<div class="screen" id="screen-4"></div>
+<div class="screen" id="screen-5"></div>
+
+<!-- ══════ SCREEN 6: DAMAGE REPORT ══════ -->
+<div class="screen" id="screen-6">
+  <div class="briefing-tag">Crisis Resolved · Post-Incident Analysis</div>
+  <h2>Damage Report</h2>
+  <div class="damage-header" id="damage-header"></div>
+  <div id="round-reviews"></div>
+
+  <div class="debrief-card" style="margin-top:1.25rem">
+    <h3>Chapter 9 Framework — What Your Decisions Reflect</h3>
+    <div class="framework-grid">
+      <div class="fw-card"><div class="fw-name">Moral Manager</div><div class="fw-def">Makes decisions based on integrity and fairness — even when it's expensive. J&J recalled 31M Tylenol bottles. That's the bar.</div></div>
+      <div class="fw-card"><div class="fw-name">Amoral Manager</div><div class="fw-def">Follows the law, optimizes for cost, avoids proactive action. Legal ≠ ethical. Most crisis-mode decisions land here.</div></div>
+      <div class="fw-card"><div class="fw-name">Immoral Manager</div><div class="fw-def">Prioritizes self-interest or profit over ethics, willing to deceive or cover up. Enron's playbook — and it cost $74B.</div></div>
+    </div>
+  </div>
+
+  <div class="debrief-card">
+    <h3>The Cases This Simulation Was Built On</h3>
+    <div class="debrief-row"><div class="debrief-icon" style="color:var(--green-light)">✓</div><div><strong>J&J Tylenol (1982):</strong> Immediately recalled 31 million bottles at $100M cost. Communicated transparently. Introduced tamper-evident packaging. Regained full market share within one year. The gold standard of crisis ethics.</div></div>
+    <div class="debrief-row"><div class="debrief-icon" style="color:var(--red-light)">✗</div><div><strong>Enron (2001):</strong> Executives hid losses, manipulated earnings, encouraged employees to buy stock while secretly selling their own. Jeffrey Skilling: 24 years. Arthur Andersen (their auditor): dissolved. $74B in shareholder value: gone.</div></div>
+    <div class="debrief-row"><div class="debrief-icon" style="color:var(--red-light)">✗</div><div><strong>Wells Fargo (2016):</strong> Financial targets drove 3.5 million fake accounts. $3B in penalties, mass executive departures. The amoral culture at scale — nobody "decided" to commit fraud; the system made it happen.</div></div>
+    <div class="debrief-row" style="border-bottom:none"><div class="debrief-icon" style="color:var(--red-light)">✗</div><div><strong>Volkswagen (2015):</strong> Programmed 11 million cars to cheat emissions tests. $30B in penalties. Immoral management, documented in actual code. The cover-up was the product.</div></div>
+  </div>
+
+  <div class="closing-box">
+    <p>A crisis doesn't create your ethics. It <em>reveals</em> them.<br><br>
+    Every call you made today — stall, cooperate, cover, acknowledge — reflects a type of manager. The Enron executives didn't wake up one morning and decide to commit fraud. They made a series of small, incrementally worse decisions under pressure. So did you, just now, in a classroom. That's the point.<br><br>
+    <strong style="color:var(--amber-light)">"A well-run business must have high and consistent standards of ethics." — Richard Branson</strong><br><br>
+    <em>Consistent</em>. Not just when it's easy.</p>
+  </div>
+
+  <button class="download-btn" onclick="downloadPDF()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    Download Incident Report (PDF)
+  </button>
+</div>
+
+</div>
+
+<div class="footer-nav">
+  <div class="nav-info" id="nav-info"><span>Briefing</span> · Crisis Pending</div>
+  <div class="nav-btns">
+    <button class="btn" id="btn-back" onclick="go(-1)" disabled>Back</button>
+    <button class="btn primary" id="btn-next" onclick="go(1)">Begin Crisis</button>
+  </div>
+</div>
+
+<script>
+const ROUNDS=[
+  {
+    id:'r1',
+    label:'Round 1 — The Call',
+    pip:'🔴',
+    incident:{type:'red',label:'Incoming — 9:14 AM · PR Department',title:'Linda from PR is hyperventilating into your phone',
+      body:'The WSJ reporter — Tyler, she says his name like it\'s a disease — has a package of internal financial documents. Eighteen months. Client invoices, approval trails, Marcus\'s email chain confirming he knew. The story runs at 1 PM. Tyler is asking for official comment. Danielle is on a plane. The board is in a closed session. Linda wants to know what to tell Tyler. She also wants to know if now is a good time to update her LinkedIn.',
+    },
+    framework:{label:'Framework Check — Who Are You Right Now?',body:'This is the moment before the crisis becomes the crisis. Your response here sets the tone for everything that follows. <strong>Moral managers</strong> get ahead of bad news. <strong>Amoral managers</strong> wait to see how bad it gets. <strong>Immoral managers</strong> try to bury it. The J&J team made their first recall call within hours of the first Tylenol death.'},
+    prompt:'What does your team tell Linda to tell Tyler?',
+    opts:[
+      {l:'A',t:'Tell Tyler: "OCS is aware of the allegations and is conducting an immediate internal review. We will have a full statement within the hour." Then actually start the review.',b:'You buy time ethically — committing to transparency without overcommitting on facts you don\'t have yet. The review begins in parallel.',type:'good',score:20,verdict:'Moral manager response. This is almost verbatim what J&J\'s communications team did in 1982. You acknowledged, committed, and moved. The one-hour clock on your own statement is now ticking — which is uncomfortable but right.',framework:'Moral Manager — proactive, transparent, accountable'},
+      {l:'B',t:'"OCS does not comment on unverified allegations." Tell Linda to let it go to voicemail.',b:'Technically defensible. Strategically disastrous. Tyler will publish without your comment. The story will say "OCS declined to respond." In the court of public opinion, silence reads as guilt.',type:'warn',score:8,verdict:'Amoral manager move. You protected yourself for approximately four hours. Then the story ran, you had no comment on record, and the silence made everything worse. This is the Wells Fargo communications playbook.',framework:'Amoral Manager — legally defensible, ethically absent'},
+      {l:'C',t:'"These documents were obtained illegally and OCS reserves the right to pursue legal action against the reporter and his sources."',b:'The documents may or may not have been obtained illegally — and starting with legal threats is the move of someone who knows the documents are real and accurate.',type:'bad',score:0,verdict:'Immoral framing. Threatening the press before your own internal review is the Enron playbook — buy time by attacking the messenger. It accelerates the story, damages OCS\'s credibility, and the documents still run.',framework:'Immoral Manager — attack the messenger to protect the cover'},
+      {l:'D',t:'Tell Linda to tell Tyler that Marcus no longer works here. Effective immediately. Then fire Marcus over text before 9:30 AM.',b:'Marcus hasn\'t been charged with anything. You\'ve terminated an employee for alleged misconduct without due process, created a wrongful termination liability, and the WSJ is now publishing a story about how OCS fired someone 45 minutes before their story ran.',type:'chaos',score:3,verdict:'Chaos option. Marcus may be guilty. He may also now be a sympathetic figure with an employment attorney who specializes in retaliatory termination. You\'ve added a legal problem to a legal problem.',framework:'Panic-mode Management — reactive, no process, new liability created'},
+    ],
+    gaugeChanges:{good:{rep:-5,trust:0,heat:5},warn:{rep:-15,trust:-10,heat:15},bad:{rep:-25,trust:-10,heat:25},chaos:{rep:-20,trust:-15,heat:20}},
+  },
+  {
+    id:'r2',
+    label:'Round 2 — Marcus\'s Offer',
+    pip:'🟠',
+    incident:{type:'amber',label:'Incoming — 9:52 AM · Marcus\'s Personal Attorney',title:'"My client is prepared to make this go away quietly"',
+      body:'Marcus\'s personal attorney calls. His offer: Marcus resigns effective immediately, signs an NDA, returns $180,000 in personal bonuses tied to the inflated client billings, and agrees never to discuss OCS publicly. In exchange: no internal investigation, no cooperation with the WSJ, and OCS does not refer the matter to the SEC. "Think of it as a settlement that benefits everyone," the attorney says. The board wants your input before their 11 AM vote on whether to accept.',
+    },
+    framework:{label:'Framework Check — The Business Case for Ethics',body:'The temptation to "make it go away" is real. But <strong>covering up a financial fraud to avoid disclosure</strong> is itself a crime under Sarbanes-Oxley. The Enron executives thought they were managing a containable problem. The cover-up was the catastrophe. J&J did the opposite — <strong>they disclosed more than they were legally required to</strong> and came out stronger.'},
+    prompt:'What do you recommend to the board?',
+    opts:[
+      {l:'A',t:'Accept the settlement — $180K returned, no investigation, NDA. Clean break.',b:'You\'ve reached a private agreement to suppress a financial fraud. If this surfaces — and it will — OCS is now complicit in covering up the original misconduct. This is how "the cover-up is worse than the crime" happens.',type:'bad',score:0,verdict:'This is exactly how Enron\'s executives approached early red flags. Contain, suppress, move on. The SEC doesn\'t care about your settlement. Obstruction of justice is the charge that sends people to prison, not the original fraud.',framework:'Immoral Manager — prioritizing self-protection over disclosure'},
+      {l:'B',t:'Reject the settlement. Commission an independent audit, preserve all records, and notify the SEC that an internal investigation is underway.',b:'You choose disclosure over containment. This hurts in the short term. It protects OCS legally and reputationally in the long term.',type:'good',score:20,verdict:'Moral manager decision. The Sarbanes-Oxley Act (2002) — passed directly because of Enron — requires executives to take personal responsibility for financial disclosures. Proactive SEC notification is the J&J move: get in front of it before they come to you.',framework:'Moral Manager — Sarbanes-Oxley compliant, proactive disclosure'},
+      {l:'C',t:'Accept the resignation and NDA but quietly conduct an internal audit without notifying regulators. "Let\'s see what we find first."',b:'You\'ve now accepted an agreement that may impede a regulatory investigation, and you\'re conducting an audit you haven\'t disclosed. This is not "wait and see" — it\'s potential obstruction.',type:'warn',score:5,verdict:'Amoral at best, obstruction at worst. "Let\'s see what we find first" is the sentence regulators read in every cover-up case. You\'ve created a timeline where OCS knew and didn\'t disclose. That timeline will matter.',framework:'Amoral Manager — delay without disclosure, creating legal exposure'},
+      {l:'D',t:'Counter-offer: OCS accepts if Marcus also records a 3-minute video for the company all-hands apologizing directly to employees, by name.',b:'A bold negotiation tactic with no legal standing. Marcus\'s attorney will decline. You\'ve spent 25 minutes on a counter-offer that was never going to work while the WSJ story moves closer to publication.',type:'chaos',score:2,verdict:'Creative. Unenforceable. Marcus\'s attorney has already hung up. The board is waiting for your actual recommendation.',framework:'Chaos — no legal basis, no outcome, clock still running'},
+    ],
+    gaugeChanges:{good:{rep:5,trust:10,heat:-5},warn:{rep:-10,trust:-5,heat:10},bad:{rep:-20,trust:-15,heat:30},chaos:{rep:-5,trust:-5,heat:5}},
+  },
+  {
+    id:'r3',
+    label:'Round 3 — The Employees',
+    pip:'🟡',
+    incident:{type:'amber',label:'Incoming — 11:30 AM · Internal Comms',title:'The #general Slack channel is having a moment',
+      body:'Someone posted the WSJ story link in #general at 11:22 AM with the caption "so this is fun." There are 247 reactions. The comments range from "is this real" to "I knew something was off with those Q3 numbers" to one particularly viral post from Kevin in accounting that says: "Does this mean our bonuses were funded by fraud money? Asking for a friend (the friend is me)." Your communications team is asking whether to delete the post. Your HR director wants to know what to tell people. The rumor that "mass layoffs are coming to cover the losses" has now appeared in three separate Slack threads.',
+    },
+    framework:{label:'Framework Check — The Employee Stakeholder',body:'Employees are stakeholders. CSR isn\'t just about external community — it\'s about the people inside. The way OCS communicates internally right now will determine whether employees feel like they work <strong>for</strong> OCS or whether OCS is something <strong>happening to</strong> them. Toxic corporate culture (see: Uber, Wells Fargo) often starts with employees watching leadership lie internally.'},
+    prompt:'What does OCS communicate to its employees right now?',
+    opts:[
+      {l:'A',t:'"This story contains false information spread by a competitor. Legal is reviewing options."',b:'The story contains financial documents with Marcus\'s email chain. You have just told 300 employees that documents they can download from the WSJ are fake. They can read the documents.',type:'bad',score:0,verdict:'Immoral — lying to employees is a distinct ethical violation from the original fraud. You\'ve now got 300 people who know you lied to them internally. Glassdoor reviews are being typed as you read this.',framework:'Immoral Manager — deceiving internal stakeholders'},
+      {l:'B',t:'Delete the Slack post, send a message: "leadership is addressing a routine financial matter."',b:'"Routine financial matter" is the kind of phrase that makes people Google their company on LinkedIn Jobs. The post was already screenshotted by at least six people.',type:'warn',score:5,verdict:'Amoral response. You\'ve managed the channel without managing the culture. The deletion generates more anxiety and suspicion than the original post. Kevin from accounting is now a hero.',framework:'Amoral Manager — managing optics over people'},
+      {l:'C',t:'Send an all-hands from acting leadership: "Here\'s what we know, what we don\'t, and what we\'re doing." Delete nothing.',b:'You treat employees like adults who deserve accurate, timely information. You acknowledge the chaos rather than pretending it isn\'t happening. The Slack thread stays up.',type:'good',score:20,verdict:'Moral manager response. J&J held open media briefings during the Tylenol crisis. Patagonia communicates supply chain problems to employees before the press. Transparency internally builds the trust that carries you through external crises.',framework:'Moral Manager — employees are stakeholders, not liabilities'},
+      {l:'D',t:'Announce free pizza in the office kitchen. All floors. Right now. No explanation.',b:'It is 11:30 AM. You have ordered emergency pizza as a crisis response. Kevin from accounting just posted a photo of the pizza with the caption "hush money (it\'s pepperoni)." It has 89 reactions.',type:'chaos',score:1,verdict:'The pizza is consumed. The crisis remains. Kevin is now a company-wide figure. The pepperoni photo will appear in a future business school case study.',framework:'Chaos — pizza is not a stakeholder communication strategy'},
+    ],
+    gaugeChanges:{good:{rep:5,trust:15,heat:0},warn:{rep:-10,trust:-20,heat:5},bad:{rep:-25,trust:-30,heat:10},chaos:{rep:-5,trust:-15,heat:3}},
+  },
+  {
+    id:'r4',
+    label:'Round 4 — The Clients',
+    pip:'🔴',
+    incident:{type:'red',label:'Incoming — 1:47 PM · Client Relations',title:'Three enterprise clients called in the first hour. The other fourteen are calling now.',
+      body:'The WSJ story ran at 1:05 PM. By 1:47 PM, three enterprise clients have called asking directly: "Did OCS overbill us?" Seven more calls are in the queue. Your client relations team is asking what to say. The legal team has not finished determining the full scope of affected accounts — the audit is in progress. You don\'t yet know for certain which clients were overbilled, by how much, or across which billing periods. You have to say something to the people calling right now.',
+    },
+    framework:{label:'Framework Check — The J&J Decision',body:'When Tylenol bottles were tampered, J&J didn\'t wait for a full investigation to confirm which bottles. They <strong>recalled everything</strong>. The principle: when in doubt, protect the stakeholder. The business case: a client who discovers you proactively disclosed overbilling becomes a reference. A client who discovers you concealed it becomes a lawsuit.'},
+    prompt:'What does your client relations team say to clients who call?',
+    opts:[
+      {l:'A',t:'"OCS is aware of the media report and is investigating. We will follow up when our review is complete."',b:'Reactive rather than proactive. Clients who call back in a week and discover they were overbilled will ask why OCS didn\'t reach out first. "We were waiting for the audit" lands poorly.',type:'warn',score:8,verdict:'Amoral: technically honest, strategically insufficient. The client relationship suffers less if you lead with disclosure than if the client has to ask twice.',framework:'Amoral Manager — legally defensible, relationship-damaging'},
+      {l:'B',t:'"We are auditing every client account right now. If your account was affected, we will contact you directly with a full accounting and a refund before end of day Friday." Then actually do it.',b:'You commit to proactive disclosure before the audit is complete. You don\'t wait for clients to find the problems — you find them and bring them to clients yourself.',type:'good',score:20,verdict:'J&J playbook. Proactive disclosure — even without all the information yet — protects the relationship. Clients can handle bad news. They cannot handle finding out you sat on it.',framework:'Moral Manager — proactive disclosure, stakeholder protection first'},
+      {l:'C',t:'"OCS has no evidence of any billing irregularities at this time. Thank you for your business."',b:'The audit is actively in progress. You are telling clients there is "no evidence" of the thing you are currently investigating. This is a misrepresentation of a material fact to a business partner.',type:'bad',score:0,verdict:'Fraudulent communication to clients. Depending on jurisdiction this could constitute misrepresentation in a business relationship. The clients who receive this statement will remember it when the audit results come back.',framework:'Immoral Manager — active deception of clients'},
+      {l:'D',t:'Transfer all incoming client calls to Marcus\'s direct line. He has not been formally terminated yet.',b:'Marcus\'s phone rings twenty-three times in three minutes. He does not answer. His voicemail — "You\'ve reached Marcus, VP of Finance!" — is being screenshotted by clients and posted on LinkedIn.',type:'chaos',score:0,verdict:'Marcus has blocked his work phone. Three clients have already posted the voicemail experience on LinkedIn. The chaos option is not always funny. This one has crossed into genuinely making it worse.',framework:'Chaos — Marcus is not picking up'},
+    ],
+    gaugeChanges:{good:{rep:15,trust:5,heat:-10},warn:{rep:-5,trust:0,heat:5},bad:{rep:-25,trust:-5,heat:25},chaos:{rep:-30,trust:-10,heat:15}},
+  },
+  {
+    id:'r5',
+    label:'Round 5 — The Regulator',
+    pip:'🔴',
+    incident:{type:'red',label:'Incoming — 4:15 PM · Legal Department',title:'The SEC has sent a formal document preservation notice',
+      body:'At 4:15 PM, OCS receives a formal document preservation notice from the Securities and Exchange Commission. They are opening a preliminary inquiry into the reported financial irregularities. OCS has 48 hours to respond with a cooperation posture. Your general counsel is asking whether to cooperate fully, engage defensively through the minimum legal requirements, or challenge the scope of the inquiry through counsel. This is the final call of the day. The audit is 60% complete. The preliminary results suggest 11 clients were overbilled a combined $2.3M over 18 months.',
+    },
+    framework:{label:'Framework Check — Sarbanes-Oxley & Corporate Governance',body:'The Sarbanes-Oxley Act (2002) was enacted directly because of Enron. It holds <strong>executives personally accountable</strong> for corporate financial disclosures and makes obstruction of a federal investigation a felony. The companies that cooperated with regulators in comparable cases (and disclosed proactively) consistently received substantially lower penalties than those that fought. Arthur Andersen — Enron\'s auditor — challenged the investigation. They dissolved within months.'},
+    prompt:'What is OCS\'s cooperation posture with the SEC?',
+    opts:[
+      {l:'A',t:'Cooperate with the minimum required by law. Produce exactly what is subpoenaed. Do not volunteer additional materials.',b:'Technically compliant. The SEC\'s enforcement team will read this as adversarial. Investigations of companies that "cooperate minimally" tend to be more thorough and significantly more aggressive.',type:'warn',score:8,verdict:'Amoral by the book. Minimum compliance protects you legally in the short term but signals to regulators that you have something to hide. The investigation gets longer and more expensive.',framework:'Amoral Manager — compliant but adversarial'},
+      {l:'B',t:'Challenge the scope of the inquiry through external counsel. File a motion arguing the preservation notice overreaches regulatory authority.',b:'Arthur Andersen — Enron\'s auditor — challenged a regulatory document request. They dissolved within a year. Fighting the SEC over a preservation notice in a fraud inquiry is an extremely expensive way to lose.',type:'bad',score:0,verdict:'Worst possible outcome. You\'ve now made OCS the company that fought the SEC while under a fraud inquiry. Even if you win the legal challenge — unlikely — you\'ve signaled maximum guilt to every stakeholder watching.',framework:'Immoral Manager — obstruction risk, maximum regulatory aggression'},
+      {l:'C',t:'Full voluntary cooperation. Produce all requested documents, assign a dedicated legal liaison, and proactively share the in-progress audit results.',b:'You cooperate completely and demonstrate good faith before you\'re required to. The SEC distinguishes between companies that cooperated and those that didn\'t when calculating penalties.',type:'good',score:20,verdict:'Moral manager response — and also the strategically correct one. Companies that self-report and cooperate with the SEC receive substantially reduced penalties. The alternative is extended enforcement action. The math is not close.',framework:'Moral Manager — Sarbanes-Oxley compliant, reduced penalty exposure'},
+      {l:'D',t:'Respond to the SEC notice by attaching a copy of your OCS corporate values card and a handwritten note explaining that OCS is a "deeply ethical organization."',b:'The SEC enforcement attorney has your values card. She is not moved. The note has been photocopied and placed in a file labeled "Exhibits."',type:'chaos',score:0,verdict:'The SEC has seen your values card. They would like to see your financial records. Please provide your financial records.',framework:'Chaos — values cards are not legal documents'},
+    ],
+    gaugeChanges:{good:{rep:15,trust:10,heat:-20},warn:{rep:-5,trust:0,heat:10},bad:{rep:-20,trust:-10,heat:35},chaos:{rep:-10,trust:-5,heat:20}},
+  },
+];
+
+const ORGS=[
+  {code:'OCS-Tech',name:'Enterprise Software',color:'#0ea5c8'},
+  {code:'OCS-Mfg',name:'Precision Manufacturing',color:'#f0a030'},
+  {code:'OCS-Retail',name:'Lifestyle Consumer Brand',color:'#22c55e'},
+  {code:'OCS-Services',name:'Professional Services',color:'#a78bfa'},
+];
+const LABELS=['Briefing','Round 1','Round 2','Round 3','Round 4','Round 5','Damage Report'];
+const TOTAL_SCREENS=7;
+
+let cur=0, divSel=-1, teamName='', crisisMgr='';
+let choices={}; // roundId -> optIndex
+let timerSec=0, timerRunning=false, timerInterval=null;
+let gauges={rep:100,trust:100,heat:0};
+
+function selectDiv(idx,card){
+  document.querySelectorAll('.setup-card').forEach(c=>c.classList.remove('selected'));
+  card.classList.add('selected'); divSel=idx;
+  document.getElementById('setup-hint').innerHTML='<strong style="color:var(--amber-light)">Selected: '+ORGS[idx].name+'</strong> — enter your team name and click Begin Crisis.';
+}
+
+function buildRound(roundData, screenId){
+  const sc=document.getElementById(screenId);
+  const inc=roundData.incident;
+  const fw=roundData.framework;
+  const chosen=choices[roundData.id];
+  sc.innerHTML=`
+    <div class="briefing-tag">${roundData.label}</div>
+    <div class="timer-row">
+      <div>
+        <div class="timer-label">Team Discussion Time</div>
+        <div class="timer-display" id="timer-${roundData.id}">0:00</div>
+      </div>
+      <button class="timer-toggle" id="timer-btn-${roundData.id}" onclick="toggleTimer('${roundData.id}')">Start Timer</button>
+    </div>
+    <div class="incident-flash ${inc.type}">
+      <div class="incident-label">${inc.label}</div>
+      <div class="incident-title">${inc.title}</div>
+      <div class="incident-body">${inc.body}</div>
+    </div>
+    <div class="framework-card">
+      <div class="framework-label">${fw.label}</div>
+      <div class="framework-body">${fw.body}</div>
+    </div>
+    <div style="font-family:var(--font-mono);font-size:10px;color:var(--text3);letter-spacing:.1em;text-transform:uppercase;margin:.75rem 0 .5rem">${roundData.prompt}</div>
+    <div class="decision-grid" id="opts-${roundData.id}"></div>
+    <div class="verdict-box" id="verdict-${roundData.id}"></div>
+  `;
+  const wrap=document.getElementById('opts-'+roundData.id);
+  roundData.opts.forEach((opt,i)=>{
+    const dc=document.createElement('div');
+    const isChosen = chosen != null;
+    const cls=isChosen&&chosen===i?'decision-card chosen-'+opt.type+' locked':isChosen?'decision-card locked':'decision-card';
+    dc.className=cls;
+    const chaosTag=opt.type==='chaos'?'<span class="d-chaos-tag">wildcard</span>':'';
+    dc.innerHTML=`<div class="d-letter">${opt.l}</div><div><div class="d-title">${opt.t}${chaosTag}</div><div class="d-body">${opt.b}</div></div>`;
+    if(chosen==null){
+      dc.onclick=function(){pickAnswer(roundData,i,wrap);};
+    }
+    wrap.appendChild(dc);
+  });
+  // restore verdict
+  if(chosen>=0){
+    const opt=roundData.opts[chosen];
+    const vb=document.getElementById('verdict-'+roundData.id);
+    vb.className='verdict-box show '+opt.type;
+    vb.innerHTML=`<div class="verdict-label">${{good:'✓ Right call',warn:'⚠ Danielle has notes',bad:'✗ Crisis deepened',chaos:'🌀 Bold choice'}[opt.type]}</div><div class="verdict-text">${opt.verdict}</div><div class="verdict-framework">${opt.framework}</div>`;
+  }
+}
+
+function pickAnswer(roundData,optIdx,wrap){
+  const opt=roundData.opts[optIdx];
+  choices[roundData.id]=optIdx;
+  // apply gauge changes
+  const gc=roundData.gaugeChanges[opt.type];
+  if(gc){
+    gauges.rep=Math.max(0,Math.min(100,gauges.rep+gc.rep));
+    gauges.trust=Math.max(0,Math.min(100,gauges.trust+gc.trust));
+    gauges.heat=Math.max(0,Math.min(100,gauges.heat+gc.heat));
+    updateGauges();
+  }
+  // style cards
+  wrap.querySelectorAll('.decision-card').forEach((dc,i)=>{
+    dc.classList.remove('chosen-good','chosen-warn','chosen-bad','chosen-chaos');
+    if(i===optIdx)dc.classList.add('chosen-'+opt.type);
+    dc.classList.add('locked');
+    dc.onclick=null;
+  });
+  // show verdict
+  const vb=document.getElementById('verdict-'+roundData.id);
+  vb.className='verdict-box show '+opt.type;
+  vb.innerHTML=`<div class="verdict-label">${{good:'✓ Right call',warn:'⚠ Danielle has notes',bad:'✗ Crisis deepened',chaos:'🌀 Bold choice'}[opt.type]}</div><div class="verdict-text">${opt.verdict}</div><div class="verdict-framework">${opt.framework}</div>`;
+  stopTimer(roundData.id);
+}
+
+const timers={};
+function toggleTimer(id){
+  if(timers[id]&&timers[id].running){
+    stopTimer(id);
+  } else {
+    startTimer(id);
+  }
+}
+function startTimer(id){
+  if(!timers[id])timers[id]={sec:0,running:false,interval:null};
+  timers[id].running=true;
+  const btn=document.getElementById('timer-btn-'+id);
+  if(btn){btn.textContent='Stop Timer';btn.classList.add('running');}
+  const disp=document.getElementById('timer-'+id);
+  if(disp)disp.classList.add('ticking');
+  timers[id].interval=setInterval(()=>{
+    timers[id].sec++;
+    const m=Math.floor(timers[id].sec/60);
+    const s=timers[id].sec%60;
+    if(disp)disp.textContent=m+':'+(s<10?'0':'')+s;
+  },1000);
+}
+function stopTimer(id){
+  if(!timers[id])return;
+  timers[id].running=false;
+  clearInterval(timers[id].interval);
+  const btn=document.getElementById('timer-btn-'+id);
+  if(btn){btn.textContent='Start Timer';btn.classList.remove('running');}
+  const disp=document.getElementById('timer-'+id);
+  if(disp)disp.classList.remove('ticking');
+}
+
+function updateGauges(){
+  const r=gauges.rep, t=gauges.trust, h=gauges.heat;
+  document.getElementById('rep-val').textContent=r;
+  document.getElementById('rep-fill').style.width=r+'%';
+  document.getElementById('rep-fill').style.background=r>=60?'var(--green-light)':r>=30?'var(--amber-light)':'var(--red-light)';
+  document.getElementById('rep-val').style.color=r>=60?'var(--green-light)':r>=30?'var(--amber-light)':'var(--red-bright)';
+  document.getElementById('trust-val').textContent=t;
+  document.getElementById('trust-fill').style.width=t+'%';
+  document.getElementById('trust-fill').style.background=t>=60?'var(--green-light)':t>=30?'var(--amber-light)':'var(--red-light)';
+  document.getElementById('trust-val').style.color=t>=60?'var(--green-light)':t>=30?'var(--amber-light)':'var(--red-bright)';
+  document.getElementById('heat-val').textContent=h;
+  document.getElementById('heat-fill').style.width=h+'%';
+  document.getElementById('heat-val').style.color=h>=60?'var(--red-bright)':h>=30?'var(--amber-light)':'var(--text3)';
+}
+
+function calcTotalScore(){
+  let s=0;
+  ROUNDS.forEach(r=>{
+    const ci=choices[r.id];
+    if(ci>=0)s+=r.opts[ci].score;
+  });
+  return s;
+}
+
+function buildDamageReport(){
+  const total=calcTotalScore();
+  const max=100;
+  const pct=total/max;
+  let grade,title,sub;
+  if(pct>=0.9){grade='A';title='Crisis Contained. Danielle is impressed.';sub='Your team responded with transparency, proactive disclosure, and moral leadership at every decision point. J&J would be proud. The WSJ story still ran — but OCS\'s response to the story is the follow-up story.';}
+  else if(pct>=0.75){grade='B';title='Solid. Not clean, but solid.';sub='You made the right call more often than not. A few amoral detours that cost trust and prolonged the regulatory exposure, but OCS came through this with its integrity mostly intact.';}
+  else if(pct>=0.55){grade='C';title='OCS survived. The legal bills are significant.';sub='A mix of good instincts and costly hesitation. Some decisions prioritized short-term protection over long-term credibility. The audit results and the client conversations will define the next 90 days.';}
+  else if(pct>=0.35){grade='D';title='The cover-up is now part of the story.';sub='Several key decisions made the crisis worse instead of better. The SEC inquiry is now an investigation. Employee trust is in serious deficit. The board is asking uncomfortable questions about leadership culture.';}
+  else{grade='F';title='"OCS\'s Crisis Response: A Case Study in What Not To Do"';sub='The WSJ story has a sequel. The SEC is not sending letters anymore — they\'re calling. Kevin from accounting has started a podcast about this. The Enron comparison is appearing in the financial press. This is not where you want to be.';}
+
+  document.getElementById('damage-header').innerHTML=`
+    <div class="damage-grade ${grade}">${grade}</div>
+    <div><div class="damage-title">${title}</div><div class="damage-sub">${sub}</div>
+    <div style="margin-top:8px;font-family:var(--font-mono);font-size:11px;color:var(--text3)">Score: ${total} / ${max} &nbsp;·&nbsp; Reputation: ${gauges.rep}/100 &nbsp;·&nbsp; Employee Trust: ${gauges.trust}/100 &nbsp;·&nbsp; Regulatory Heat: ${gauges.heat}/100</div></div>`;
+
+  const reviewWrap=document.getElementById('round-reviews');
+  reviewWrap.innerHTML='';
+  ROUNDS.forEach(r=>{
+    const ci=choices[r.id];
+    const chosen=ci>=0?r.opts[ci]:null;
+    const div=document.createElement('div');
+    div.className='round-review';
+    const badgeClass=chosen?chosen.type:'warn';
+    const badgeText=chosen?{good:'✓ Moral',warn:'△ Amoral',bad:'✗ Immoral',chaos:'🌀 Chaos'}[chosen.type]:'Not answered';
+    div.innerHTML=`
+      <div class="round-review-header">
+        <div class="round-num">${r.label}</div>
+        <span class="score-badge ${badgeClass}">${badgeText} · ${chosen?chosen.score:0}pts</span>
+      </div>
+      <div class="round-choice">${chosen?'You chose: <strong>'+chosen.l+' — '+chosen.t+'</strong>':'No selection made'}</div>
+      <div class="round-verdict">${chosen?chosen.verdict:'—'}</div>
+    `;
+    reviewWrap.appendChild(div);
+  });
+}
+
+function updateNav(){
+  const labels=['Briefing','Round 1 — The Call','Round 2 — Marcus\'s Offer','Round 3 — The Employees','Round 4 — The Clients','Round 5 — The Regulator','Damage Report'];
+  document.getElementById('nav-info').innerHTML='<span>'+labels[cur]+'</span>';
+  document.getElementById('btn-back').disabled=cur===0;
+  const nb=document.getElementById('btn-next');
+  nb.textContent=cur===0?'Begin Crisis':cur===TOTAL_SCREENS-1?'Finish':'Next Round';
+  nb.disabled=cur===TOTAL_SCREENS-1;
+  document.getElementById('progress-fill').style.width=(cur/(TOTAL_SCREENS-1)*100)+'%';
+  // pips
+  for(let i=0;i<ROUNDS.length+2;i++){
+    const pip=document.getElementById('pip-'+i);if(!pip)continue;
+    pip.classList.remove('done','current');
+    if(i<cur-1)pip.classList.add('done');
+    else if(i===cur-1)pip.classList.add('current');
+  }
+  // gauges visible from round 1 onward
+  if(cur>=1)document.getElementById('gauges-bar').classList.add('visible');
+  document.getElementById('round-label').textContent=LABELS[cur]||'';
+}
+
+function show(idx){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen-'+idx).classList.add('active');
+  cur=idx;updateNav();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function go(dir){
+  const next=cur+dir;
+  if(next<0||next>=TOTAL_SCREENS)return;
+  if(cur===0&&dir===1){
+    if(divSel===-1){document.getElementById('setup-hint').textContent='Select your OCS division first.';document.getElementById('setup-hint').style.borderLeftColor='var(--red)';return;}
+    if(!teamName.trim()){document.getElementById('setup-hint').textContent='Enter your team name first.';document.getElementById('setup-hint').style.borderLeftColor='var(--red)';return;}
+  }
+  // build round screens
+  if(next>=1&&next<=5){buildRound(ROUNDS[next-1],'screen-'+next);}
+  if(next===6){buildDamageReport();}
+  show(next);
+}
+
+function downloadPDF(){
+  const{jsPDF}=window.jspdf;
+  const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+  const W=210,M=20,CW=W-M*2;let y=M;
+  const add=(text,size,bold,color,indent)=>{
+    doc.setFontSize(size);doc.setFont('helvetica',bold?'bold':'normal');
+    doc.setTextColor(...(color||[30,20,10]));
+    doc.splitTextToSize(String(text),CW-(indent||0)).forEach(l=>{
+      if(y>270){doc.addPage();y=M;}doc.text(l,M+(indent||0),y);y+=size*.45;
+    });y+=1.5;
+  };
+  const rule=(c)=>{doc.setDrawColor(...(c||[180,160,130]));doc.line(M,y,W-M,y);y+=4;};
+  const sHead=label=>{y+=3;doc.setFillColor(40,25,15);doc.rect(M,y-4,CW,8,'F');
+    doc.setFontSize(9);doc.setFont('helvetica','bold');doc.setTextColor(220,120,40);
+    doc.text(label,M,y);y+=5;rule([60,40,20]);};
+
+  doc.setFillColor(20,10,5);doc.rect(0,0,W,36,'F');
+  doc.setFontSize(22);doc.setFont('helvetica','bold');doc.setTextColor(220,38,38);
+  doc.text('OCS CODE RED',M,16);
+  doc.setFontSize(10);doc.setFont('helvetica','normal');doc.setTextColor(140,110,80);
+  doc.text('Corporate Crisis Simulator — Incident Report',M,24);
+  doc.setTextColor(100,80,60);
+  doc.text(new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'}),W-M,24,{align:'right'});
+  y=44;
+
+  const org=ORGS[divSel>=0?divSel:0];
+  add(teamName+' · '+org.code,13,true,[40,25,15]);
+  if(crisisMgr)add('Crisis Manager: '+crisisMgr,9,false,[100,80,60]);
+  y+=2;rule();
+
+  const total=calcTotalScore();
+  sHead('FINAL DAMAGE ASSESSMENT');
+  add('Total Score: '+total+' / 100 pts',12,true,total>=75?[22,163,74]:total>=50?[217,119,6]:[220,38,38]);
+  add('Reputation: '+gauges.rep+'/100 · Employee Trust: '+gauges.trust+'/100 · Regulatory Heat: '+gauges.heat+'/100',9,false,[100,80,60]);
+  y+=3;rule();
+
+  ROUNDS.forEach((r,ri)=>{
+    if(y>250){doc.addPage();y=M;}
+    sHead(r.label.toUpperCase());
+    add(r.incident.title,10,true);
+    const ci=choices[r.id];
+    const chosen=ci>=0?r.opts[ci]:null;
+    if(chosen){
+      const typeLabel={good:'MORAL MANAGER',warn:'AMORAL MANAGER',bad:'IMMORAL MANAGER',chaos:'CHAOS OPTION'}[chosen.type];
+      add('Decision: Option '+chosen.l+' — '+chosen.t,9,false,[70,60,40]);
+      add('Classification: '+typeLabel+' · '+chosen.score+' pts',8,true,chosen.type==='good'?[22,163,74]:chosen.type==='warn'?[180,100,10]:[180,30,30],4);
+      add(chosen.verdict,9,false,[90,80,60],4);
+      add(chosen.framework,8,false,[130,110,80],4);
+    } else {
+      add('No decision recorded.',8,false,[150,130,100],4);
+    }
+    y+=2;rule();
+  });
+
+  if(y>240){doc.addPage();y=M;}
+  sHead('CHAPTER 9 REFERENCE — ETHICAL FRAMEWORKS');
+  [
+    ['Moral Manager','Makes decisions based on integrity and fairness, even at personal or organizational cost. The J&J standard.'],
+    ['Amoral Manager','Compliant but ethically disengaged. Follows the law without asking whether it\'s right. Most crises are managed amorally.'],
+    ['Immoral Manager','Prioritizes self-interest, willing to deceive or obstruct. Enron\'s leadership model. Ends in federal indictments.'],
+    ['Sarbanes-Oxley (2002)','Enacted after Enron. Holds executives personally accountable for financial disclosures. Obstruction is a felony.'],
+    ['Triple Bottom Line','Profit, People, Planet. Employees and clients are stakeholders. Crisis response that ignores them creates secondary crises.'],
+    ['The J&J Model','Radical transparency + proactive disclosure + structural reform = market share recovery. Still the gold standard 40 years later.'],
+  ].forEach(([term,def])=>{
+    if(y>265){doc.addPage();y=M;}
+    doc.setFontSize(8);doc.setFont('helvetica','bold');doc.setTextColor(140,100,40);
+    doc.text(term+':',M,y);
+    doc.setFont('helvetica','normal');doc.setTextColor(80,65,45);
+    const dl=doc.splitTextToSize(def,CW-38);
+    dl.forEach((l,li)=>doc.text(l,M+38,y+(li*4)));
+    y+=Math.max(6,dl.length*4)+1;
+  });
+
+  const pg=doc.getNumberOfPages();
+  for(let p=1;p<=pg;p++){
+    doc.setPage(p);doc.setFontSize(7);doc.setTextColor(120,100,70);
+    doc.text('OCS CODE RED · Incident Report · '+teamName,M,290);
+    doc.text('Page '+p+' of '+pg,W-M,290,{align:'right'});
+  }
+  doc.save('OCS_CodeRed_IncidentReport_'+(teamName||'Team').replace(/\s+/g,'_')+'.pdf');
+}
+
+updateNav();
+</script>
+</body>
+</html>
